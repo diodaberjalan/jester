@@ -183,6 +183,24 @@ no solver-failure checks are relaxed, and all central pressures are still
 solved. A family with no usable first interval is invalid. The option does not
 remove phase transitions from the EOS itself.
 
+### Scalar-tensor shooting
+
+For `type: scalar_tensor`, `tov.phi_inf_tgt` optionally fixes the target
+asymptotic scalar field. It overrides a fixed value in the prior file, and
+conflicts with a sampled `phi_inf_tgt`. When omitted, the prior is unchanged.
+`tov.shooting_tol` sets the absolute residual tolerance in local shooting,
+recovery, and family repair; it defaults to `1e-5` and must be positive and
+at most `1e-2`. Choose it small compared with the fixed target. CPU Diffrax
+ODE integration has its own accuracy limits, so tighter shooting tolerance
+alone does not guarantee equally accurate physical observables.
+
+```yaml
+tov:
+  type: scalar_tensor
+  phi_inf_tgt: 1.0e-5
+  shooting_tol: 1.0e-7
+```
+
 ### General Relativity
 
 The standard GR TOV solver integrates the Tolman–Oppenheimer–Volkoff equations in full General Relativity. It requires no additional theory parameters. The corresponding Python class is {class}`~jesterTOV.tov.gr.GRTOVSolver`. The Pydantic config schema is {class}`~jesterTOV.inference.config.schema.GRTOVConfig`.

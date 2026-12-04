@@ -386,17 +386,18 @@ def _background_forward(params, accurate, h0, dh, r0, m0, eos_dict, phi_inf_targ
 @custom_vmap
 def _deferred_recovery(active, previous, forward_args):
     """Scalar path; batching compacts flagged lanes into a GPU-only queue."""
-    # Real TOV arguments have six entries; a seventh optionally carries
-    # three scalar recovery hints through the existing queue pytree.
-    hinted = len(forward_args) == 7
-    background_args = forward_args[:6] if hinted else forward_args
+    # Real TOV arguments have six entries, followed by hints and tolerance.
+    hinted = len(forward_args) >= 7
+    background_args = forward_args[:6]
     hint = forward_args[6] if hinted else None
+    tol = forward_args[7] if len(forward_args) >= 8 else 1e-5
 
     def recover(_):
         def forward(params):
             return _background_forward(params, False, *background_args)
 
-        return _recover_background(forward, active, hint)
+        target = background_args[5] if len(forward_args) >= 8 else 1e-3
+        return _recover_background(forward, active, hint, tol, target)
 
     return lax.cond(active, recover, lambda _: previous, operand=None)
 
@@ -783,9 +784,15 @@ def _compiled_tov_solve_impl(
     max_iterations=15,
     calculate_tidal=True,
     forced_phi=None,
+    tol=1e-5,
 ):
-    phi0_guess = (
+    phi0_nn = (
         _predict_phi0_guess(pc, beta_ST, ns, ps) if forced_phi is None else forced_phi
+    )
+    phi0_guess = (
+        jnp.where(phi0_nn < 0.05, phi0_nn * (phi_inf_target / 1e-3), phi0_nn)
+        if forced_phi is None
+        else forced_phi
     )
     (
         _hc,
@@ -803,7 +810,6 @@ def _compiled_tov_solve_impl(
     ) = _compute_star_initial_data(
         pc, beta_ST, phi_inf_target, ns, ps, hs, es, dloge_dlogps, phi0_guess
     )
-    tol = 1e-5
 
     def forward_solver(params, accurate=False):
         return _background_forward(
@@ -848,7 +854,7 @@ def _compiled_tov_solve_impl(
             _deferred_recovery(
                 needs_recovery,
                 (phi0_final, R_final, M_inf_final, phi_inf_final, background_ok),
-                (h0, dh, r0, m0, eos_dict, phi_inf_target, recovery_hint),
+                (h0, dh, r0, m0, eos_dict, phi_inf_target, recovery_hint, tol),
             )
         )
     else:
@@ -899,6 +905,7 @@ def _compiled_tov_solve(
     max_iterations=15,
     calculate_tidal=True,
     return_phi0=False,
+    tol=1e-5,
 ):
     """Dispatch a scalar-tensor solve while preserving its AD contract.
 
@@ -927,6 +934,7 @@ def _compiled_tov_solve(
         dloge_dlogps,
         max_iterations=max_iterations,
         calculate_tidal=calculate_tidal,
+        tol=tol,
     )
     return result if return_phi0 else result[:7]
 
@@ -938,6 +946,7 @@ def _multiroot_repair_impl(
     params: dict[str, float],
     solutions: TOVSolution,
     calculate_tidal: bool,
+    tol=1e-5,
 ) -> TOVSolution:
     """Repair a flagged family using the largest positive-slope root on [0.1, 0.7]."""
     beta = params["beta_ST"]
@@ -1000,7 +1009,7 @@ def _multiroot_repair_impl(
                 & left_ok
                 & right_ok
                 & (right > left)
-                & (jnp.abs(value) < 1e-5)
+                & (jnp.abs(value) < tol)
             )
             # Preserve original points on the same sampled positive-slope section.
             edges = jnp.arange(120)
@@ -1034,6 +1043,7 @@ def _multiroot_repair_impl(
                 eos.dloge_dlogps,
                 calculate_tidal=calculate_tidal,
                 forced_phi=field,
+                tol=tol,
             )
 
         result = jax.vmap(solve_star)(pcs, jnp.where(replace, phi, jnp.nan))
@@ -1071,6 +1081,7 @@ def _run_multiroot_queue(
     pcs: jax.Array,
     params: dict[str, float],
     solutions: TOVSolution,
+    tol,
     *,
     width: int,
 ) -> TOVSolution:
@@ -1089,7 +1100,9 @@ def _run_multiroot_queue(
         offset, output = state
         ids = lax.dynamic_slice_in_dim(indices, offset, width)
         enabled = offset + jnp.arange(width) < count
-        args = jax.tree.map(lambda value: value[ids], (eos, pcs, params, solutions))
+        args = jax.tree.map(
+            lambda value: value[ids], (eos, pcs, params, solutions, tol)
+        )
         repaired = jax.vmap(repair)(enabled, *args)
         targets = jnp.where(enabled, ids, axis_size)
         output = jax.tree.map(
@@ -1104,18 +1117,18 @@ def _run_multiroot_queue(
 
 def _make_multiroot_repair(calculate_tidal: bool) -> Callable[..., TOVSolution]:
     @custom_vmap
-    def repair(active, eos, pcs, params, solutions):
+    def repair(active, eos, pcs, params, solutions, tol):
         return _multiroot_repair_impl(
-            active, eos, pcs, params, solutions, calculate_tidal
+            active, eos, pcs, params, solutions, calculate_tidal, tol
         )
 
     @repair.def_vmap
-    def batch(axis_size, in_batched, active, eos, pcs, params, solutions):
+    def batch(axis_size, in_batched, active, eos, pcs, params, solutions, tol):
         inputs = jax.tree.map(
             lambda x, mapped: (
                 x if mapped else jnp.broadcast_to(x, (axis_size,) + jnp.shape(x))
             ),
-            (active, eos, pcs, params, solutions),
+            (active, eos, pcs, params, solutions, tol),
             tuple(in_batched),
         )
         outputs = _run_multiroot_queue(repair.fun, *inputs, width=16)
@@ -1141,7 +1154,7 @@ class ScalarTensorTOVSolver(TOVSolverBase):
     A worsening negative residual can trigger four additional probes once.
     Unresolved points use GPU-queued grid/bracket recovery, reusing a valid
     negative lower endpoint when an upward search encounters a failed trial.
-    The shooting residual tolerance is 1e-5. After all stars are solved,
+    The shooting residual tolerance is configurable (default 1e-5). After all stars are solved,
     a family with a joint mass and central-field jump is scanned for the
     highest positive-slope root between 0.1 and 0.7. Points on a different
     sampled positive-slope section are replaced when that root converges.
@@ -1155,7 +1168,10 @@ class ScalarTensorTOVSolver(TOVSolverBase):
     following Creci et al. (2023) Phys.Rev.D 111 (2025) 8, 089901 (erratum).
     """
 
-    def __init__(self, calculate_tidal: bool = True):
+    def __init__(self, calculate_tidal: bool = True, shooting_tol: float = 1e-5):
+        if not 0 < shooting_tol <= 1e-2:
+            raise ValueError("shooting_tol must be greater than zero and at most 1e-2")
+        self.shooting_tol = shooting_tol
         self.calculate_tidal = calculate_tidal
         if _modax_integrator is None:
             logger.info(
@@ -1200,6 +1216,7 @@ class ScalarTensorTOVSolver(TOVSolverBase):
             max_iterations=max_iterations,
             calculate_tidal=self.calculate_tidal,
             return_phi0=True,
+            tol=self.shooting_tol,
         )
 
         extra = {
@@ -1240,7 +1257,7 @@ class ScalarTensorTOVSolver(TOVSolverBase):
             if self.calculate_tidal
             else _repair_multiroot_background
         )
-        return repair(flagged, eos_data, pcs, tov_params, solutions)
+        return repair(flagged, eos_data, pcs, tov_params, solutions, self.shooting_tol)
 
     def _create_family_data(
         self,

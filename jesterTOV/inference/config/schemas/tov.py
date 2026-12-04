@@ -72,8 +72,8 @@ class ScalarTensorTOVConfig(BaseTOVConfig):
         TOV solver type identifier
     beta_ST : float
         Scalar-tensor coupling parameter (default: 0.0)
-    phi_inf_tgt : float
-        Target asymptotic scalar field at infinity (default: 1e-3)
+    phi_inf_tgt : float | None
+        Optional override for the asymptotic scalar field target.
     phi_c : float
         Central scalar field value (default: 1.0)
     calculate_tidal : bool
@@ -87,8 +87,16 @@ class ScalarTensorTOVConfig(BaseTOVConfig):
     beta_ST: float = Field(
         default=0.0, description="Scalar-tensor coupling parameter beta_ST"
     )
-    phi_inf_tgt: float = Field(
-        default=1e-3, description="Target asymptotic scalar field at infinity"
+    phi_inf_tgt: float | None = Field(
+        default=None,
+        gt=0.0,
+        description="Optional target asymptotic scalar field override",
+    )
+    shooting_tol: float = Field(
+        default=1e-5,
+        gt=0.0,
+        le=1e-2,
+        description="Residual tolerance across shooting, recovery, and repair.",
     )
     phi_c: float = Field(default=1.0, description="Central scalar field value")
     calculate_tidal: bool = Field(

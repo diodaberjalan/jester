@@ -96,6 +96,9 @@ cap preserves the validated datasets but is not a universal guarantee for unseen
 EOS. The accepted field and residual must come from the same evaluated trial;
 final tidal integration and strict family-failure checks remain unchanged.
 Existing YAML configurations need no additional keys.
+The optional `tov.phi_inf_tgt` overrides a fixed prior value and conflicts with
+sampling that parameter. `tov.shooting_tol` defaults to 1e-5 and is passed as a
+dynamic value through local shooting, queued recovery, and multiroot repair.
 
 ### Scalar-tensor ODE backend selection
 

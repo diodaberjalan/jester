@@ -23,6 +23,7 @@ from .config.schema import (
     BaseMetamodelEOSConfig,
     GWLikelihoodConfig,
     GWEventConfig,
+    ScalarTensorTOVConfig,
 )
 from .priors.parser import parse_prior_file
 from .base.prior import CombinePrior
@@ -163,6 +164,28 @@ def setup_prior(config: InferenceConfig) -> tuple[CombinePrior, dict[str, float]
     return prior, fixed_params
 
 
+def _resolve_scalar_target(
+    config: InferenceConfig, prior: CombinePrior | None, fixed_params: dict[str, float]
+) -> None:
+    """Apply the optional scalar target override to the effective fixed parameters."""
+    if not isinstance(config.tov, ScalarTensorTOVConfig):
+        return
+    target = config.tov.phi_inf_tgt
+    if target is None:
+        return
+    if prior is not None and "phi_inf_tgt" in prior.parameter_names:
+        raise ValueError(
+            "tov.phi_inf_tgt in config.yaml conflicts with sampled phi_inf_tgt in prior.prior"
+        )
+    if "phi_inf_tgt" in fixed_params and fixed_params["phi_inf_tgt"] != target:
+        logger.info(
+            "Overriding prior Fixed phi_inf_tgt=%s with config tov.phi_inf_tgt=%s",
+            fixed_params["phi_inf_tgt"],
+            target,
+        )
+    fixed_params["phi_inf_tgt"] = target
+
+
 def setup_transform(
     config: InferenceConfig,
     prior: CombinePrior | None = None,
@@ -188,7 +211,8 @@ def setup_transform(
     JesterTransform
         Transform instance
     """
-    _fixed_params = fixed_params or {}
+    _fixed_params = fixed_params if fixed_params is not None else {}
+    _resolve_scalar_target(config, prior, _fixed_params)
 
     # Determine max_nbreak_nsat for MetamodelCSE: compare config field vs prior bound
     # TODO: in a future version, need to improve this...
@@ -687,6 +711,22 @@ def main(config_path: str) -> None:
     # Setup components
     logger.info("Setting up prior...")
     prior, fixed_params = setup_prior(config)
+    _resolve_scalar_target(config, prior, fixed_params)
+    if isinstance(config.tov, ScalarTensorTOVConfig):
+        sampled_target = "phi_inf_tgt" in prior.parameter_names
+        target = fixed_params.get("phi_inf_tgt", 1e-3)
+        logger.info(
+            "Scalar-tensor phi_inf_tgt: %s", "sampled" if sampled_target else target
+        )
+        logger.info("Scalar-tensor shooting_tol: %s", config.tov.shooting_tol)
+        if not sampled_target and config.tov.shooting_tol > 0.05 * abs(target):
+            logger.warning(
+                "shooting_tol exceeds 5%% of the fixed phi_inf_tgt; scalar charges may be inaccurate"
+            )
+        if jax.default_backend() != "gpu" and config.tov.shooting_tol < 1e-7:
+            logger.warning(
+                "shooting_tol is below the Diffrax CPU ODE absolute tolerance floor (1e-7)"
+            )
 
     # Log detailed prior information
     logger.info(f"Prior has {prior.n_dim} dimensions")

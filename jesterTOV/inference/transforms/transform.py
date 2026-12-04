@@ -314,7 +314,9 @@ class JesterTransform(NtoMTransform):
         elif isinstance(config, ScalarTensorTOVConfig):
             from jesterTOV.tov.scalar_tensor import ScalarTensorTOVSolver
 
-            return ScalarTensorTOVSolver(calculate_tidal=config.calculate_tidal)
+            return ScalarTensorTOVSolver(
+                calculate_tidal=config.calculate_tidal, shooting_tol=config.shooting_tol
+            )
 
         else:
             raise ValueError(f"Unknown TOV solver type: {type(config).__name__}")

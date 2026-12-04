@@ -276,7 +276,7 @@ def _correct_background_local(
         direction = jnp.where(have_negative, orientation, -orientation)
         base = jnp.where(have_negative, nx, px)
         base = jnp.where(state.seek_positive, largest_negative_phi, base)
-        width = jnp.maximum(1e-6, 0.02 * state.local_seed) * jnp.exp2(
+        width = jnp.maximum(jnp.minimum(1e-6, tol), 0.02 * state.local_seed) * jnp.exp2(
             state.i - state.local_start_i
         )
         boundary = jnp.where(direction > 0, upper, lower)
@@ -599,7 +599,11 @@ def _correct_background_local(
 
 
 def _recover_background(
-    forward_solver, active, recovery_hint: _RecoveryHint | None = None
+    forward_solver,
+    active,
+    recovery_hint: _RecoveryHint | None = None,
+    tol=1e-5,
+    phi_inf_target=1e-3,
 ):
     """Recover an unresolved shooting root using the tested grid and bisection.
 
@@ -613,7 +617,7 @@ def _recover_background(
     grid = jnp.concatenate(
         (
             jnp.array([0.0]),
-            jnp.geomspace(1e-6, 0.02, 28),
+            jnp.geomspace(jnp.minimum(1e-6, 0.1 * jnp.abs(phi_inf_target)), 0.02, 28),
             jnp.linspace(0.02, 0.4, 32)[1:],
             jnp.array([0.5, 0.65, 0.8]),
         )
@@ -753,7 +757,7 @@ def _recover_background(
             jnp.where(right, mid, lo),
             jnp.where(enabled & good & ~right, mid, hi),
             jnp.where(right, value[0], flo),
-            done | (enabled & good & (jnp.abs(value[0]) < 1e-5)),
+            done | (enabled & good & (jnp.abs(value[0]) < tol)),
             bad | (enabled & ~good),
             jnp.where(enabled, mid, root),
             jnp.where(enabled, value, best),
