@@ -53,6 +53,51 @@ from jesterTOV.tov.scalar_tensor_utils import (
 
 logger = get_logger("jester")
 
+SCALAR_TARGET_PARAMS = ("phi_inf_tgt", "alpha_0", "log10_abs_alpha0")
+ScalarTargetParam = Literal["phi_inf_tgt", "alpha_0", "log10_abs_alpha0"]
+
+
+def _resolve_phi_inf_target(
+    tov_params: dict[str, float],
+) -> tuple[jax.Array, jax.Array]:
+    """Resolve canonical positive ``phi_inf_target`` and parity sign for ``q``.
+
+    Supports the legacy ``phi_inf_tgt`` directly as well as weak-field
+    ``alpha_0`` and ``log10_abs_alpha0`` using ``alpha_0 = beta_ST * phi_inf``.
+    """
+    present = [name for name in SCALAR_TARGET_PARAMS if name in tov_params]
+    if len(present) > 1:
+        raise ValueError(
+            f"Conflicting scalar-tensor target parameters in tov_params: {present}"
+        )
+
+    beta_ST = jnp.asarray(tov_params.get("beta_ST", 0.0), dtype=jnp.result_type(1.0))
+    if "log10_abs_alpha0" in tov_params:
+        abs_alpha0 = jnp.power(10.0, tov_params["log10_abs_alpha0"])
+        valid_beta = jnp.abs(beta_ST) > 1e-12
+        safe_beta = jnp.where(valid_beta, jnp.abs(beta_ST), 1.0)
+        valid = valid_beta & jnp.isfinite(abs_alpha0) & (abs_alpha0 > 0.0)
+        phi_inf_target = jnp.where(valid, abs_alpha0 / safe_beta, jnp.nan)
+        return phi_inf_target, jnp.asarray(1.0)
+
+    if "alpha_0" in tov_params:
+        alpha_0 = jnp.asarray(tov_params["alpha_0"], dtype=jnp.result_type(1.0))
+        valid_beta = jnp.abs(beta_ST) > 1e-12
+        valid_alpha = jnp.isfinite(alpha_0) & (alpha_0 != 0.0)
+        safe_beta = jnp.where(valid_beta, jnp.abs(beta_ST), 1.0)
+        phi_inf_target = jnp.where(
+            valid_beta & valid_alpha, jnp.abs(alpha_0) / safe_beta, jnp.nan
+        )
+        # Canonical solver uses positive phi_inf_target (sign(alpha_0_eff) == sign(beta_ST)).
+        # Flipping sign of phi globally (phi -> -phi) leaves M, R, Lambda invariant and flips q.
+        q_sign = jnp.where(alpha_0 * beta_ST < 0.0, -1.0, 1.0)
+        return phi_inf_target, q_sign
+
+    phi_inf_target = jnp.asarray(
+        tov_params.get("phi_inf_tgt", 1e-3), dtype=jnp.result_type(1.0)
+    )
+    return phi_inf_target, jnp.asarray(1.0)
+
 
 def _tov_ode_iter(h, y, eos):
     # EOS quantities
@@ -950,7 +995,7 @@ def _multiroot_repair_impl(
 ) -> TOVSolution:
     """Repair a flagged family using the largest positive-slope root on [0.1, 0.7]."""
     beta = params["beta_ST"]
-    target = params.get("phi_inf_tgt", 1e-3)
+    target, q_sign = _resolve_phi_inf_target(params)
     phi_c = params.get("phi_c", 1.0)
     grid = jnp.linspace(0.1, 0.7, 121)
 
@@ -1064,7 +1109,7 @@ def _multiroot_repair_impl(
                     ("lambda_S", lambda_s),
                     ("lambda_ST1", lambda_st1),
                     ("lambda_ST2", lambda_st2),
-                    ("q", q),
+                    ("q", q * q_sign),
                     ("_central_phi", central_phi),
                 )
             },
@@ -1168,11 +1213,21 @@ class ScalarTensorTOVSolver(TOVSolverBase):
     following Creci et al. (2023) Phys.Rev.D 111 (2025) 8, 089901 (erratum).
     """
 
-    def __init__(self, calculate_tidal: bool = True, shooting_tol: float = 1e-5):
+    def __init__(
+        self,
+        calculate_tidal: bool = True,
+        shooting_tol: float = 1e-5,
+        target_param: ScalarTargetParam = "phi_inf_tgt",
+    ):
         if not 0 < shooting_tol <= 1e-2:
             raise ValueError("shooting_tol must be greater than zero and at most 1e-2")
+        if target_param not in SCALAR_TARGET_PARAMS:
+            raise ValueError(
+                f"target_param must be one of {SCALAR_TARGET_PARAMS}, got {target_param!r}"
+            )
         self.shooting_tol = shooting_tol
         self.calculate_tidal = calculate_tidal
+        self.target_param: ScalarTargetParam = target_param
         if _modax_integrator is None:
             logger.info(
                 "Scalar-tensor ODE backend: diffrax "
@@ -1190,7 +1245,7 @@ class ScalarTensorTOVSolver(TOVSolverBase):
         self, eos_data: EOSData, pc: float, tov_params: dict[str, float]
     ) -> TOVSolution:
         beta_ST = tov_params.get("beta_ST", 0.0)
-        phi_inf_target = tov_params.get("phi_inf_tgt", 1e-3)
+        phi_inf_target, q_sign = _resolve_phi_inf_target(tov_params)
         phi0 = tov_params.get("phi_c", 1.0)
         max_iterations = 15
 
@@ -1223,7 +1278,7 @@ class ScalarTensorTOVSolver(TOVSolverBase):
             "lambda_S": Lambda_S_J,
             "lambda_ST1": Lambda_ST1_J,
             "lambda_ST2": Lambda_ST2_J,
-            "q": q,
+            "q": q * q_sign,
             "_central_phi": central_phi,
         }
 
@@ -1239,7 +1294,7 @@ class ScalarTensorTOVSolver(TOVSolverBase):
         )  # type: ignore[arg-type]
 
     def get_required_parameters(self) -> list[str]:
-        return ["beta_ST", "phi_inf_tgt", "phi_c"]
+        return ["beta_ST", self.target_param, "phi_c"]
 
     def _repair_family_solutions(
         self,

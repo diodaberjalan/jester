@@ -1,5 +1,6 @@
 r"""Unified transform for EOS parameters to neutron star observables."""
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
 import jax.numpy as jnp
@@ -30,6 +31,34 @@ from jesterTOV.inference.likelihoods.constraints import check_all_constraints
 from jesterTOV.logging_config import get_logger
 
 logger = get_logger("jester")
+
+_SCALAR_TARGET_PARAMS = ("phi_inf_tgt", "alpha_0", "log10_abs_alpha0")
+
+
+def _resolve_scalar_target_param(
+    tov_config: ScalarTensorTOVConfig,
+    fixed_params: dict[str, float] | None = None,
+    prior_param_names: Sequence[str] | None = None,
+) -> Literal["phi_inf_tgt", "alpha_0", "log10_abs_alpha0"]:
+    """Determine which scalar-tensor target parameter name the solver requires."""
+    if tov_config.alpha_0 is not None:
+        return "alpha_0"
+    if tov_config.phi_inf_tgt is not None:
+        return "phi_inf_tgt"
+
+    matches: list[str] = []
+    for source in (prior_param_names or (), (fixed_params or {}).keys()):
+        for key in source:
+            if key in _SCALAR_TARGET_PARAMS and key not in matches:
+                matches.append(key)
+
+    if len(matches) > 1:
+        raise ValueError(
+            f"Conflicting scalar-tensor target parameters specified: {matches}"
+        )
+    if len(matches) == 1:
+        return matches[0]  # type: ignore[return-value]
+    return "phi_inf_tgt"
 
 
 class JesterTransform(NtoMTransform):
@@ -163,6 +192,7 @@ class JesterTransform(NtoMTransform):
         keep_names: list[str] | None = None,
         max_nbreak_nsat: float | None = None,
         fixed_params: dict[str, float] | None = None,
+        prior_param_names: Sequence[str] | None = None,
     ) -> "JesterTransform":
         """Create transform from configuration objects.
 
@@ -203,7 +233,12 @@ class JesterTransform(NtoMTransform):
         eos = cls._create_eos(eos_config, effective_max)
 
         # Instantiate TOV solver based on tov_config
-        tov_solver = cls._create_tov_solver(tov_config)
+        target_param: Literal["phi_inf_tgt", "alpha_0", "log10_abs_alpha0"] = (
+            _resolve_scalar_target_param(tov_config, fixed_params, prior_param_names)
+            if isinstance(tov_config, ScalarTensorTOVConfig)
+            else "phi_inf_tgt"
+        )
+        tov_solver = cls._create_tov_solver(tov_config, target_param=target_param)
 
         # Create transform
         return cls(
@@ -283,7 +318,12 @@ class JesterTransform(NtoMTransform):
             raise ValueError(f"Unknown EOS config type: {type(config).__name__}")
 
     @staticmethod
-    def _create_tov_solver(config: BaseTOVConfig) -> TOVSolverBase:
+    def _create_tov_solver(
+        config: BaseTOVConfig,
+        target_param: Literal[
+            "phi_inf_tgt", "alpha_0", "log10_abs_alpha0"
+        ] = "phi_inf_tgt",
+    ) -> TOVSolverBase:
         """Create TOV solver instance from config.
 
         Parameters
@@ -315,7 +355,9 @@ class JesterTransform(NtoMTransform):
             from jesterTOV.tov.scalar_tensor import ScalarTensorTOVSolver
 
             return ScalarTensorTOVSolver(
-                calculate_tidal=config.calculate_tidal, shooting_tol=config.shooting_tol
+                calculate_tidal=config.calculate_tidal,
+                shooting_tol=config.shooting_tol,
+                target_param=target_param,
             )
 
         else:

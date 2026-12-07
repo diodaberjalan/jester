@@ -1,7 +1,8 @@
 """Pydantic models for TOV solver configuration."""
 
+import math
 from typing import Annotated, Literal, Union
-from pydantic import ConfigDict, Discriminator, Field
+from pydantic import ConfigDict, Discriminator, Field, model_validator
 
 from ._base import JesterBaseModel
 
@@ -74,6 +75,10 @@ class ScalarTensorTOVConfig(BaseTOVConfig):
         Scalar-tensor coupling parameter (default: 0.0)
     phi_inf_tgt : float | None
         Optional override for the asymptotic scalar field target.
+    alpha_0 : float | None
+        Optional override for the weak-field scalar coupling target
+        (``alpha_0 = beta_ST * phi_inf_tgt``, mutually exclusive with
+        ``phi_inf_tgt``).
     phi_c : float
         Central scalar field value (default: 1.0)
     calculate_tidal : bool
@@ -92,6 +97,10 @@ class ScalarTensorTOVConfig(BaseTOVConfig):
         gt=0.0,
         description="Optional target asymptotic scalar field override",
     )
+    alpha_0: float | None = Field(
+        default=None,
+        description="Optional target weak-field scalar coupling alpha_0 = beta_ST * phi_inf_tgt (mutually exclusive with phi_inf_tgt)",
+    )
     shooting_tol: float = Field(
         default=1e-5,
         gt=0.0,
@@ -105,6 +114,19 @@ class ScalarTensorTOVConfig(BaseTOVConfig):
         "Set to False to save computational resources when tidal calculations "
         "are not needed (e.g., for M-R constraints only).",
     )
+
+    @model_validator(mode="after")
+    def validate_scalar_target(self) -> "ScalarTensorTOVConfig":
+        """Validate that at most one finite, nonzero scalar target is set."""
+        if self.alpha_0 is not None and (
+            not math.isfinite(self.alpha_0) or self.alpha_0 == 0.0
+        ):
+            raise ValueError("alpha_0 must be finite and nonzero")
+        if self.phi_inf_tgt is not None and self.alpha_0 is not None:
+            raise ValueError(
+                "Cannot specify both phi_inf_tgt and alpha_0 in tov configuration"
+            )
+        return self
 
 
 class AnisotropyTOVConfig(BaseTOVConfig):

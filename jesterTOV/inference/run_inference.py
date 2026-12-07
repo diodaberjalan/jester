@@ -164,26 +164,68 @@ def setup_prior(config: InferenceConfig) -> tuple[CombinePrior, dict[str, float]
     return prior, fixed_params
 
 
+_SCALAR_TARGET_PARAMS = ("phi_inf_tgt", "alpha_0", "log10_abs_alpha0")
+
+
 def _resolve_scalar_target(
     config: InferenceConfig, prior: CombinePrior | None, fixed_params: dict[str, float]
 ) -> None:
     """Apply the optional scalar target override to the effective fixed parameters."""
     if not isinstance(config.tov, ScalarTensorTOVConfig):
         return
-    target = config.tov.phi_inf_tgt
-    if target is None:
-        return
-    if prior is not None and "phi_inf_tgt" in prior.parameter_names:
+
+    sampled_targets = (
+        [p for p in _SCALAR_TARGET_PARAMS if p in prior.parameter_names]
+        if prior is not None
+        else []
+    )
+    if len(sampled_targets) > 1:
         raise ValueError(
-            "tov.phi_inf_tgt in config.yaml conflicts with sampled phi_inf_tgt in prior.prior"
+            f"Multiple scalar-tensor target parameters sampled in prior: {sampled_targets}"
         )
-    if "phi_inf_tgt" in fixed_params and fixed_params["phi_inf_tgt"] != target:
-        logger.info(
-            "Overriding prior Fixed phi_inf_tgt=%s with config tov.phi_inf_tgt=%s",
-            fixed_params["phi_inf_tgt"],
-            target,
+
+    config_target: tuple[str, float] | None = None
+    if config.tov.phi_inf_tgt is not None:
+        config_target = ("phi_inf_tgt", config.tov.phi_inf_tgt)
+    elif config.tov.alpha_0 is not None:
+        config_target = ("alpha_0", config.tov.alpha_0)
+
+    if config_target is not None:
+        key, value = config_target
+        if sampled_targets:
+            raise ValueError(
+                f"tov.{key} in config.yaml conflicts with sampled {sampled_targets[0]} in prior.prior"
+            )
+        for other in _SCALAR_TARGET_PARAMS:
+            if other != key and other in fixed_params:
+                logger.info(
+                    "Overriding prior Fixed %s=%s with config tov.%s=%s",
+                    other,
+                    fixed_params[other],
+                    key,
+                    value,
+                )
+                fixed_params.pop(other)
+        if key in fixed_params and fixed_params[key] != value:
+            logger.info(
+                "Overriding prior Fixed %s=%s with config tov.%s=%s",
+                key,
+                fixed_params[key],
+                key,
+                value,
+            )
+        fixed_params[key] = value
+        return
+
+    fixed_targets = [p for p in _SCALAR_TARGET_PARAMS if p in fixed_params]
+    if sampled_targets and fixed_targets:
+        raise ValueError(
+            f"Sampled {sampled_targets[0]} conflicts with fixed {fixed_targets[0]} in prior.prior"
         )
-    fixed_params["phi_inf_tgt"] = target
+    if len(fixed_targets) > 1:
+        raise ValueError(
+            f"Multiple fixed scalar-tensor target parameters in prior.prior: {fixed_targets}"
+        )
 
 
 def setup_transform(
@@ -257,6 +299,7 @@ def setup_transform(
         keep_names=keep_names,
         max_nbreak_nsat=max_nbreak_nsat,
         fixed_params=_fixed_params if _fixed_params else None,
+        prior_param_names=prior.parameter_names if prior is not None else None,
     )
 
     # Validate that all required parameters are present.
@@ -713,16 +756,42 @@ def main(config_path: str) -> None:
     prior, fixed_params = setup_prior(config)
     _resolve_scalar_target(config, prior, fixed_params)
     if isinstance(config.tov, ScalarTensorTOVConfig):
-        sampled_target = "phi_inf_tgt" in prior.parameter_names
-        target = fixed_params.get("phi_inf_tgt", 1e-3)
+        sampled_targets = [
+            p for p in _SCALAR_TARGET_PARAMS if p in prior.parameter_names
+        ]
+        fixed_targets = [p for p in _SCALAR_TARGET_PARAMS if p in fixed_params]
+        active_key = (
+            sampled_targets[0]
+            if sampled_targets
+            else (fixed_targets[0] if fixed_targets else "phi_inf_tgt")
+        )
+        sampled_target = bool(sampled_targets)
+        target = (
+            None
+            if sampled_target
+            else (
+                fixed_params.get("phi_inf_tgt", 1e-3)
+                if active_key == "phi_inf_tgt"
+                else fixed_params[active_key]
+            )
+        )
         logger.info(
-            "Scalar-tensor phi_inf_tgt: %s", "sampled" if sampled_target else target
+            "Scalar-tensor %s: %s", active_key, "sampled" if sampled_target else target
         )
         logger.info("Scalar-tensor shooting_tol: %s", config.tov.shooting_tol)
-        if not sampled_target and config.tov.shooting_tol > 0.05 * abs(target):
-            logger.warning(
-                "shooting_tol exceeds 5%% of the fixed phi_inf_tgt; scalar charges may be inaccurate"
-            )
+        if not sampled_target:
+            assert target is not None
+            beta_ref = abs(fixed_params.get("beta_ST", 5.0)) or 5.0
+            if active_key == "phi_inf_tgt":
+                phi_inf_ref = abs(target)
+            elif active_key == "alpha_0":
+                phi_inf_ref = abs(target) / beta_ref
+            else:
+                phi_inf_ref = (10.0**target) / beta_ref
+            if config.tov.shooting_tol > 0.05 * phi_inf_ref:
+                logger.warning(
+                    "shooting_tol exceeds 5%% of the implied phi_inf_tgt; scalar charges may be inaccurate"
+                )
         if jax.default_backend() != "gpu" and config.tov.shooting_tol < 1e-7:
             logger.warning(
                 "shooting_tol is below the Diffrax CPU ODE absolute tolerance floor (1e-7)"
