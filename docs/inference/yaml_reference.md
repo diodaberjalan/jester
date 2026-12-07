@@ -186,13 +186,13 @@ remove phase transitions from the EOS itself.
 ### Scalar-tensor shooting
 
 For `type: scalar_tensor`, either `tov.phi_inf_tgt` (asymptotic scalar field
-$> 0$) or `tov.alpha_0` (weak-field coupling $\alpha_0 = \beta_{\rm ST}\varphi_{\infty,\rm tgt}$,
+$> 0$) or `tov.alpha_0_tgt` (weak-field coupling $\alpha_0 = \beta_{\rm ST}\varphi_{\infty,\rm tgt}$,
 nonzero) optionally fixes the scalar shooting target in config. They are
 mutually exclusive in `config.yaml`, override any fixed target in the prior
-file (`phi_inf_tgt`, `alpha_0`, or `log10_abs_alpha0`), and conflict with
+file (`phi_inf_tgt`, `alpha_0_tgt`, or `log10_abs_alpha0`), and conflict with
 sampling any of those three parameters in the `.prior` file. When both config
 target fields are omitted, the prior file determines whether `phi_inf_tgt`,
-`alpha_0`, or `log10_abs_alpha0` is fixed or sampled.
+`alpha_0_tgt`, or `log10_abs_alpha0` is fixed or sampled.
 `tov.shooting_tol` sets the absolute residual tolerance in local shooting,
 recovery, and family repair; it defaults to `1e-5` and must be positive and
 at most `1e-2`. Choose it small compared with the fixed target. CPU Diffrax
@@ -202,7 +202,7 @@ alone does not guarantee equally accurate physical observables.
 ```yaml
 tov:
   type: scalar_tensor
-  alpha_0: -1.0e-4   # or phi_inf_tgt: 1.0e-5 (mutually exclusive)
+  alpha_0_tgt: -1.0e-4   # or phi_inf_tgt: 1.0e-5 (mutually exclusive)
   shooting_tol: 1.0e-7
 ```
 

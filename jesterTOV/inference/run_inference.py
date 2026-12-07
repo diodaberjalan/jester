@@ -164,7 +164,7 @@ def setup_prior(config: InferenceConfig) -> tuple[CombinePrior, dict[str, float]
     return prior, fixed_params
 
 
-_SCALAR_TARGET_PARAMS = ("phi_inf_tgt", "alpha_0", "log10_abs_alpha0")
+_SCALAR_TARGET_PARAMS = ("phi_inf_tgt", "alpha_0_tgt", "log10_abs_alpha0")
 
 
 def _resolve_scalar_target(
@@ -187,8 +187,8 @@ def _resolve_scalar_target(
     config_target: tuple[str, float] | None = None
     if config.tov.phi_inf_tgt is not None:
         config_target = ("phi_inf_tgt", config.tov.phi_inf_tgt)
-    elif config.tov.alpha_0 is not None:
-        config_target = ("alpha_0", config.tov.alpha_0)
+    elif config.tov.alpha_0_tgt is not None:
+        config_target = ("alpha_0_tgt", config.tov.alpha_0_tgt)
 
     if config_target is not None:
         key, value = config_target
@@ -784,7 +784,7 @@ def main(config_path: str) -> None:
             beta_ref = abs(fixed_params.get("beta_ST", 5.0)) or 5.0
             if active_key == "phi_inf_tgt":
                 phi_inf_ref = abs(target)
-            elif active_key == "alpha_0":
+            elif active_key == "alpha_0_tgt":
                 phi_inf_ref = abs(target) / beta_ref
             else:
                 phi_inf_ref = (10.0**target) / beta_ref

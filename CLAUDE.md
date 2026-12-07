@@ -211,8 +211,9 @@ exterior matching and the NN predictor. `tov/scalar_tensor.py` retains the
 equations, backend dispatch, compiled solve, custom-vmap recovery queue and
 public solver. Preserve JAX execution boundaries when moving helpers.
 The scalar-tensor target may be fixed through `tov.phi_inf_tgt` or
-`tov.alpha_0`, or sampled via `phi_inf_tgt`, `alpha_0`, or `log10_abs_alpha0`,
-and `tov.shooting_tol` controls the residual tolerance in all shooting paths.
+`tov.alpha_0_tgt`, or sampled via `phi_inf_tgt`, `alpha_0_tgt`, or
+`log10_abs_alpha0`, and `tov.shooting_tol` controls the residual tolerance in
+all shooting paths.
 
 **jesterTOV/tov/data_classes.py** - JAX Dataclasses
 - `EOSData` - EOS quantities (ns, ps, hs, es, cs2, dloge_dlogps, mu, extra_constraints)

@@ -96,8 +96,8 @@ cap preserves the validated datasets but is not a universal guarantee for unseen
 EOS. The accepted field and residual must come from the same evaluated trial;
 final tidal integration and strict family-failure checks remain unchanged.
 Existing YAML configurations need no additional keys.
-The optional `tov.phi_inf_tgt` or `tov.alpha_0` overrides any fixed target
-in the prior file and conflicts with sampling `phi_inf_tgt`, `alpha_0`, or
+The optional `tov.phi_inf_tgt` or `tov.alpha_0_tgt` overrides any fixed target
+in the prior file and conflicts with sampling `phi_inf_tgt`, `alpha_0_tgt`, or
 `log10_abs_alpha0`. `tov.shooting_tol` defaults to 1e-5 and is passed as a
 dynamic value through local shooting, queued recovery, and multiroot repair.
 

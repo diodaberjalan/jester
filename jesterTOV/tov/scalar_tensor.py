@@ -53,8 +53,8 @@ from jesterTOV.tov.scalar_tensor_utils import (
 
 logger = get_logger("jester")
 
-SCALAR_TARGET_PARAMS = ("phi_inf_tgt", "alpha_0", "log10_abs_alpha0")
-ScalarTargetParam = Literal["phi_inf_tgt", "alpha_0", "log10_abs_alpha0"]
+SCALAR_TARGET_PARAMS = ("phi_inf_tgt", "alpha_0_tgt", "log10_abs_alpha0")
+ScalarTargetParam = Literal["phi_inf_tgt", "alpha_0_tgt", "log10_abs_alpha0"]
 
 
 def _resolve_phi_inf_target(
@@ -63,7 +63,7 @@ def _resolve_phi_inf_target(
     """Resolve canonical positive ``phi_inf_target`` and parity sign for ``q``.
 
     Supports the legacy ``phi_inf_tgt`` directly as well as weak-field
-    ``alpha_0`` and ``log10_abs_alpha0`` using ``alpha_0 = beta_ST * phi_inf``.
+    ``alpha_0_tgt`` and ``log10_abs_alpha0`` using ``alpha_0 = beta_ST * phi_inf``.
     """
     present = [name for name in SCALAR_TARGET_PARAMS if name in tov_params]
     if len(present) > 1:
@@ -80,17 +80,17 @@ def _resolve_phi_inf_target(
         phi_inf_target = jnp.where(valid, abs_alpha0 / safe_beta, jnp.nan)
         return phi_inf_target, jnp.asarray(1.0)
 
-    if "alpha_0" in tov_params:
-        alpha_0 = jnp.asarray(tov_params["alpha_0"], dtype=jnp.result_type(1.0))
+    if "alpha_0_tgt" in tov_params:
+        alpha_0_tgt = jnp.asarray(tov_params["alpha_0_tgt"], dtype=jnp.result_type(1.0))
         valid_beta = jnp.abs(beta_ST) > 1e-12
-        valid_alpha = jnp.isfinite(alpha_0) & (alpha_0 != 0.0)
+        valid_alpha = jnp.isfinite(alpha_0_tgt) & (alpha_0_tgt != 0.0)
         safe_beta = jnp.where(valid_beta, jnp.abs(beta_ST), 1.0)
         phi_inf_target = jnp.where(
-            valid_beta & valid_alpha, jnp.abs(alpha_0) / safe_beta, jnp.nan
+            valid_beta & valid_alpha, jnp.abs(alpha_0_tgt) / safe_beta, jnp.nan
         )
         # Canonical solver uses positive phi_inf_target (sign(alpha_0_eff) == sign(beta_ST)).
         # Flipping sign of phi globally (phi -> -phi) leaves M, R, Lambda invariant and flips q.
-        q_sign = jnp.where(alpha_0 * beta_ST < 0.0, -1.0, 1.0)
+        q_sign = jnp.where(alpha_0_tgt * beta_ST < 0.0, -1.0, 1.0)
         return phi_inf_target, q_sign
 
     phi_inf_target = jnp.asarray(

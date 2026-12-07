@@ -32,17 +32,17 @@ from jesterTOV.logging_config import get_logger
 
 logger = get_logger("jester")
 
-_SCALAR_TARGET_PARAMS = ("phi_inf_tgt", "alpha_0", "log10_abs_alpha0")
+_SCALAR_TARGET_PARAMS = ("phi_inf_tgt", "alpha_0_tgt", "log10_abs_alpha0")
 
 
 def _resolve_scalar_target_param(
     tov_config: ScalarTensorTOVConfig,
     fixed_params: dict[str, float] | None = None,
     prior_param_names: Sequence[str] | None = None,
-) -> Literal["phi_inf_tgt", "alpha_0", "log10_abs_alpha0"]:
+) -> Literal["phi_inf_tgt", "alpha_0_tgt", "log10_abs_alpha0"]:
     """Determine which scalar-tensor target parameter name the solver requires."""
-    if tov_config.alpha_0 is not None:
-        return "alpha_0"
+    if tov_config.alpha_0_tgt is not None:
+        return "alpha_0_tgt"
     if tov_config.phi_inf_tgt is not None:
         return "phi_inf_tgt"
 
@@ -233,7 +233,7 @@ class JesterTransform(NtoMTransform):
         eos = cls._create_eos(eos_config, effective_max)
 
         # Instantiate TOV solver based on tov_config
-        target_param: Literal["phi_inf_tgt", "alpha_0", "log10_abs_alpha0"] = (
+        target_param: Literal["phi_inf_tgt", "alpha_0_tgt", "log10_abs_alpha0"] = (
             _resolve_scalar_target_param(tov_config, fixed_params, prior_param_names)
             if isinstance(tov_config, ScalarTensorTOVConfig)
             else "phi_inf_tgt"
@@ -321,7 +321,7 @@ class JesterTransform(NtoMTransform):
     def _create_tov_solver(
         config: BaseTOVConfig,
         target_param: Literal[
-            "phi_inf_tgt", "alpha_0", "log10_abs_alpha0"
+            "phi_inf_tgt", "alpha_0_tgt", "log10_abs_alpha0"
         ] = "phi_inf_tgt",
     ) -> TOVSolverBase:
         """Create TOV solver instance from config.

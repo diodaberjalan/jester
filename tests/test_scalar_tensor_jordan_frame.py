@@ -145,15 +145,15 @@ def test_end_to_end_scalarized_star_adm_jordan_and_parity():
     st2 = float(sol_td.extra["lambda_ST2"])
     assert abs(st1 - st2) / abs(st1) < 1e-2
 
-    # Z2 parity with signed alpha_0: M, R, k2, tidal deformabilities invariant; q flips sign.
+    # Z2 parity with signed alpha_0_tgt: M, R, k2, tidal deformabilities invariant; q flips sign.
     solver_a0 = st.ScalarTensorTOVSolver(
-        calculate_tidal=True, shooting_tol=1e-7, target_param="alpha_0"
+        calculate_tidal=True, shooting_tol=1e-7, target_param="alpha_0_tgt"
     )
     sol_neg = solver_a0.solve(
-        eos_data, pc, {"beta_ST": beta_ST, "alpha_0": -6e-3, "phi_c": 1.0}
+        eos_data, pc, {"beta_ST": beta_ST, "alpha_0_tgt": -6e-3, "phi_c": 1.0}
     )
     sol_pos = solver_a0.solve(
-        eos_data, pc, {"beta_ST": beta_ST, "alpha_0": +6e-3, "phi_c": 1.0}
+        eos_data, pc, {"beta_ST": beta_ST, "alpha_0_tgt": +6e-3, "phi_c": 1.0}
     )
     np.testing.assert_allclose(float(sol_pos.M), float(sol_neg.M), rtol=1e-10)
     np.testing.assert_allclose(float(sol_pos.R), float(sol_neg.R), rtol=1e-10)
