@@ -589,6 +589,36 @@ def _predict_phi0_guess(pc, beta_ST, ns, ps):
     return jnp.where(is_valid, phi0_guess, 0.5)
 
 
+def _compute_einstein_adm_and_jordan(
+    R_s, M_s, psi_s, phi_s, beta_ST, phi_inf_target
+):
+    """Compute Einstein ADM mass (Creci Eq. B21) and Jordan M, R (Eqs. C9, 3.29)."""
+    nu_s_prime = 2.0 * M_s / (R_s * (R_s - 2.0 * M_s) + 1e-25) + R_s * jnp.power(
+        psi_s, 2
+    )
+    q = 2.0 * psi_s / (nu_s_prime + 1e-25)
+    norm = jnp.sqrt(jnp.power(nu_s_prime, 2) + 4.0 * jnp.power(psi_s, 2) + 1e-25)
+    inside_tanh = jnp.clip(
+        norm / (nu_s_prime + 2.0 / (R_s + 1e-25) + 1e-25),
+        -0.999999,
+        0.999999,
+    )
+    nu_s = -2.0 * nu_s_prime / norm * jnp.arctanh(inside_tanh)
+    Q2 = jnp.sqrt(jnp.maximum(1.0 - 2.0 * M_s / (R_s + 1e-25), 0.0))
+    M_inf_adm = 0.5 * jnp.exp(0.5 * nu_s) * Q2 * jnp.power(R_s, 2) * nu_s_prime
+
+    alpha_inf = beta_ST * phi_inf_target
+    A_phi_inf = jnp.exp(0.5 * beta_ST * jnp.power(phi_inf_target, 2))
+    A_phi_s = jnp.exp(0.5 * beta_ST * jnp.power(phi_s, 2))
+    R_jordan = A_phi_s * R_s
+    M_inf_jordan = (
+        M_inf_adm
+        * (1.0 - q * alpha_inf)
+        / (A_phi_inf * (1.0 + jnp.power(alpha_inf, 2)))
+    )
+    return M_inf_adm, M_inf_jordan, R_jordan, q
+
+
 @functools.partial(jax.jit, static_argnames=("calculate_tidal",))
 def _finish_surface_and_tidal(
     r0,
@@ -651,6 +681,7 @@ def _finish_surface_and_tidal(
             tidal_ok = jnp.all(sol_batched.reached_surface)
             tidal_ok &= jnp.all(jnp.isfinite(sol_batched.state))
 
+            R_s_final = sol_batched.state[0, 0]
             M_s_final = sol_batched.state[0, 1]
             psi_s_final = sol_batched.state[0, 3]
             phi_s_final = sol_batched.state[0, 4]
@@ -662,14 +693,18 @@ def _finish_surface_and_tidal(
                 :, 8
             ]
 
-            nu_s_prime = 2 * M_s_final / (
-                R_final * (R_final - 2 * M_s_final)
-            ) + R_final * jnp.power(psi_s_final, 2)
-            q = 2 * psi_s_final / (nu_s_prime + 1e-25)
+            M_inf_adm, M_inf_jordan, R_jordan, q = _compute_einstein_adm_and_jordan(
+                R_s_final,
+                M_s_final,
+                psi_s_final,
+                phi_s_final,
+                beta_ST,
+                phi_inf_target,
+            )
 
-            exterior_basis_matrix = build_exterior_basis(M_inf_final, q, R_final)
+            exterior_basis_matrix = build_exterior_basis(M_inf_adm, q, R_s_final)
             exterior_basis_matrix_prime = build_exterior_basis_autodiff(
-                M_inf_final, q, R_final
+                M_inf_adm, q, R_s_final
             )
 
             interior_sol = (
@@ -716,13 +751,6 @@ def _finish_surface_and_tidal(
                 coeffs
             )
 
-            A_phi_inf = jnp.exp(0.5 * beta_ST * jnp.power(phi_inf_target, 2))
-            A_phi_s = jnp.exp(0.5 * beta_ST * jnp.power(phi_s_final, 2))
-            R_jordan = A_phi_s * R_final
-            M_inf_jordan = (1 / A_phi_inf) * (
-                M_inf_final + (beta_ST * phi_inf_target * (-q * M_inf_final))
-            )
-
             phi_inf_target_safe = jnp.where(
                 jnp.abs(phi_inf_target) < 1e-25, 1e-25, phi_inf_target
             )
@@ -764,7 +792,7 @@ def _finish_surface_and_tidal(
                 q,
             )
             tidal_ok &= jnp.all(jnp.isfinite(jnp.array(values)))
-            tidal_ok &= (M_inf_jordan > 0) & (R_jordan > 0)
+            tidal_ok &= (M_inf_jordan > 0) & (R_jordan > 0) & (R_s_final > 2.0 * M_s_final)
             return tuple(jnp.where(tidal_ok, value, jnp.nan) for value in values)
 
         def compute_no_tidal(_):
@@ -778,20 +806,18 @@ def _finish_surface_and_tidal(
                 y0, t0_eff, dh, eos_dict, False, M_limit, "no_tidal"
             )
 
+            R_s_final = sol.state[0]
             M_s_final = sol.state[1]
             psi_s_final = sol.state[3]
             phi_s_final = sol.state[4]
 
-            nu_s_prime = 2 * M_s_final / (
-                R_final * (R_final - 2 * M_s_final)
-            ) + R_final * jnp.power(psi_s_final, 2)
-            q = 2 * psi_s_final / (nu_s_prime + 1e-25)
-
-            A_phi_inf = jnp.exp(0.5 * beta_ST * jnp.power(phi_inf_target, 2))
-            A_phi_s = jnp.exp(0.5 * beta_ST * jnp.power(phi_s_final, 2))
-            R_jordan = A_phi_s * R_final
-            M_inf_jordan = (1 / A_phi_inf) * (
-                M_inf_final + (beta_ST * phi_inf_target * (-q * M_inf_final))
+            _, M_inf_jordan, R_jordan, q = _compute_einstein_adm_and_jordan(
+                R_s_final,
+                M_s_final,
+                psi_s_final,
+                phi_s_final,
+                beta_ST,
+                phi_inf_target,
             )
 
             values = (M_inf_jordan, R_jordan, jnp.nan, jnp.nan, jnp.nan, jnp.nan, q)
@@ -800,6 +826,7 @@ def _finish_surface_and_tidal(
                 jnp.all(jnp.isfinite(jnp.array([M_inf_jordan, R_jordan, q])))
                 & (M_inf_jordan > 0)
                 & (R_jordan > 0)
+                & (R_s_final > 2.0 * M_s_final)
             )
             return tuple(jnp.where(surface_ok, value, jnp.nan) for value in values)
 
