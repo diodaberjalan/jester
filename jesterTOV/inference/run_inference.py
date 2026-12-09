@@ -104,6 +104,13 @@ def determine_keep_names(
                 "ChiEFT likelihood enabled: 'nbreak' is fixed, will appear in transform output via fixed_params"
             )
 
+    if any(lk.enabled and lk.type == "pulsar_dipole" for lk in config.likelihoods):
+        if not isinstance(config.tov, ScalarTensorTOVConfig):
+            raise ValueError("pulsar_dipole requires the scalar_tensor TOV solver")
+        for name in ("beta_ST", "phi_inf_tgt", "alpha_0_tgt", "log10_abs_alpha0"):
+            if name in prior.parameter_names and name not in keep_names:
+                keep_names.append(name)
+
     return keep_names if keep_names else None
 
 
@@ -788,7 +795,7 @@ def main(config_path: str) -> None:
                 phi_inf_ref = abs(target) / beta_ref
             else:
                 phi_inf_ref = (10.0**target) / beta_ref
-            if config.tov.shooting_tol > 0.05 * phi_inf_ref:
+            if phi_inf_ref >= 1e-4 and config.tov.shooting_tol > 0.05 * phi_inf_ref:
                 logger.warning(
                     "shooting_tol exceeds 5%% of the implied phi_inf_tgt; scalar charges may be inaccurate"
                 )

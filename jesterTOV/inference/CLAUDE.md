@@ -98,8 +98,11 @@ final tidal integration and strict family-failure checks remain unchanged.
 Existing YAML configurations need no additional keys.
 The optional `tov.phi_inf_tgt` or `tov.alpha_0_tgt` overrides any fixed target
 in the prior file and conflicts with sampling `phi_inf_tgt`, `alpha_0_tgt`, or
-`log10_abs_alpha0`. `tov.shooting_tol` defaults to 1e-5 and is passed as a
-dynamic value through local shooting, queued recovery, and multiroot repair.
+`log10_abs_alpha0`. `tov.shooting_tol` defaults to 1e-5. For target fields
+below 1e-4, the solver uses 5% of the target instead, dynamically for each
+sample, through local shooting, queued recovery, and multiroot repair.
+The opt-in ``pulsar_dipole`` likelihood retains sampled scalar-target and
+``beta_ST`` parameters for evaluation, and uses the scalar charge family.
 
 ### Scalar-tensor ODE backend selection
 

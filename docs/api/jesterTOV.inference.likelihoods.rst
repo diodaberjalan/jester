@@ -39,6 +39,7 @@ Radio Pulsar Likelihoods
    :toctree: _autosummary
 
    radio.RadioTimingLikelihood
+   pulsar_dipole.PulsarDipoleLikelihood
 
 Theory Constraints
 ------------------

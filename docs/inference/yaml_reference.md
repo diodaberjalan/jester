@@ -195,7 +195,10 @@ target fields are omitted, the prior file determines whether `phi_inf_tgt`,
 `alpha_0_tgt`, or `log10_abs_alpha0` is fixed or sampled.
 `tov.shooting_tol` sets the absolute residual tolerance in local shooting,
 recovery, and family repair; it defaults to `1e-5` and must be positive and
-at most `1e-2`. Choose it small compared with the fixed target. CPU Diffrax
+at most `1e-2`. For a positive target field below `1e-4`, the effective
+shooting tolerance is instead set to 5% of that field, even when a different
+`shooting_tol` is configured. This is evaluated for each sampled target;
+the result metadata records the configured value. CPU Diffrax
 ODE integration has its own accuracy limits, so tighter shooting tolerance
 alone does not guarantee equally accurate physical observables.
 
@@ -294,6 +297,24 @@ Individual priors in the `.prior` file are specified as {class}`~jesterTOV.infer
 ## Likelihoods
 
 The `likelihoods` section specifies observational constraints to include in the inference. Multiple likelihoods can be combined for multi-messenger analysis; they are assembled into a {class}`~jesterTOV.inference.likelihoods.combined.CombinedLikelihood`. For a conceptual overview of all available likelihoods and their physical motivation, see {ref}`overview-likelihoods`.
+
+### Pulsar dipole radiation
+
+Set `type: pulsar_dipole` to include the six pulsar binaries documented in
+{doc}`../overview/likelihoods/pulsar_dipole`. The likelihood requires
+`tov.type: scalar_tensor`. For a sampled coupling, specify
+`log10_abs_alpha0` in the prior. Alternatively set the existing
+`tov.alpha_0_tgt` field for a fixed coupling; do not sample another scalar
+target at the same time. Avoid separately including the same pulsar mass
+measurement in another likelihood.
+
+```yaml
+tov:
+  type: scalar_tensor
+  alpha_0_tgt: -1.0e-4
+likelihoods:
+  - type: pulsar_dipole
+```
 
 ### Gravitational wave observations
 

@@ -20,6 +20,7 @@ from ..config.schema import (
     ZeroLikelihoodConfig,
     MockMRLikelihoodConfig,
     MockLambdaLikelihoodConfig,
+    PulsarDipoleLikelihoodConfig,
     MaxMassBoundsLikelihoodConfig,
 )
 from .combined import CombinedLikelihood, ZeroLikelihood
@@ -139,6 +140,11 @@ def create_likelihood(
                 "Radio timing likelihoods should be created via create_combined_likelihood, "
                 "not create_likelihood directly"
             )
+
+        case PulsarDipoleLikelihoodConfig():
+            from .pulsar_dipole import PulsarDipoleLikelihood
+
+            return PulsarDipoleLikelihood()
 
         case ChiEFTLikelihoodConfig():
             return ChiEFTLikelihood(

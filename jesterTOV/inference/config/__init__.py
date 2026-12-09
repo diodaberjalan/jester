@@ -29,6 +29,7 @@ from .schema import (
     ZeroLikelihoodConfig,
     MockMRLikelihoodConfig,
     MockLambdaLikelihoodConfig,
+    PulsarDipoleLikelihoodConfig,
     LikelihoodConfig,
     # Samplers
     BaseSamplerConfig,
@@ -72,6 +73,7 @@ __all__ = [
     "ZeroLikelihoodConfig",
     "MockMRLikelihoodConfig",
     "MockLambdaLikelihoodConfig",
+    "PulsarDipoleLikelihoodConfig",
     "LikelihoodConfig",
     # Samplers
     "BaseSamplerConfig",

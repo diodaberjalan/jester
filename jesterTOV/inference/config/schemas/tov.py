@@ -105,7 +105,7 @@ class ScalarTensorTOVConfig(BaseTOVConfig):
         default=1e-5,
         gt=0.0,
         le=1e-2,
-        description="Residual tolerance across shooting, recovery, and repair.",
+        description="Residual tolerance across shooting, recovery, and repair; for target fields below 1e-4, five percent of the target is used instead.",
     )
     phi_c: float = Field(default=1.0, description="Central scalar field value")
     calculate_tidal: bool = Field(

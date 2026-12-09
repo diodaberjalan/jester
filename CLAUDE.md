@@ -212,8 +212,8 @@ equations, backend dispatch, compiled solve, custom-vmap recovery queue and
 public solver. Preserve JAX execution boundaries when moving helpers.
 The scalar-tensor target may be fixed through `tov.phi_inf_tgt` or
 `tov.alpha_0_tgt`, or sampled via `phi_inf_tgt`, `alpha_0_tgt`, or
-`log10_abs_alpha0`, and `tov.shooting_tol` controls the residual tolerance in
-all shooting paths.
+`log10_abs_alpha0`. For target fields below `1e-4`, use 5% of the target as
+the residual tolerance in all shooting paths; otherwise use `tov.shooting_tol`.
 
 **jesterTOV/tov/data_classes.py** - JAX Dataclasses
 - `EOSData` - EOS quantities (ns, ps, hs, es, cs2, dloge_dlogps, mu, extra_constraints)
@@ -247,6 +247,10 @@ Mock M-R and paired tidal likelihoods stream observation blocks through
 `observation_batch_size` option defaults to 16 and bounds likelihood
 temporaries under particle batching without changing quadrature or
 precision. See the YAML reference and inference architecture notes.
+
+The opt-in ``pulsar_dipole`` likelihood evaluates the six packaged pulsar
+measurements with scalar-tensor family charges. See the likelihood overview
+for the mass integration assumptions and measurement provenance.
 
 ### Key Design Principles
 

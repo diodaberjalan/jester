@@ -61,6 +61,7 @@ from .schemas.likelihoods import (
     ZeroLikelihoodConfig,
     MockMRLikelihoodConfig,
     MockLambdaLikelihoodConfig,
+    PulsarDipoleLikelihoodConfig,
     MaxMassBoundsLikelihoodConfig,
     LikelihoodConfig,
 )
@@ -261,6 +262,7 @@ __all__ = [
     "ZeroLikelihoodConfig",
     "MockMRLikelihoodConfig",
     "MockLambdaLikelihoodConfig",
+    "PulsarDipoleLikelihoodConfig",
     "MaxMassBoundsLikelihoodConfig",
     "LikelihoodConfig",
     # Samplers

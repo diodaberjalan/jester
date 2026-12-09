@@ -973,6 +973,12 @@ class MaxMassBoundsLikelihoodConfig(BaseLikelihoodConfig):
 
 
 # Discriminated union of all likelihood types
+class PulsarDipoleLikelihoodConfig(BaseLikelihoodConfig):
+    """Six-binary scalar dipole-radiation likelihood."""
+
+    type: Literal["pulsar_dipole"] = "pulsar_dipole"
+
+
 LikelihoodConfig = Annotated[
     Union[
         GWLikelihoodConfig,
@@ -991,6 +997,7 @@ LikelihoodConfig = Annotated[
         MockMRLikelihoodConfig,
         MockLambdaLikelihoodConfig,
         MaxMassBoundsLikelihoodConfig,
+        PulsarDipoleLikelihoodConfig,
     ],
     Discriminator("type"),
 ]

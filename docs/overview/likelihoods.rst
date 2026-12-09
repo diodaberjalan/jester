@@ -46,5 +46,6 @@ Binary neutron star merger observations (GW170817, etc.).
    likelihoods/base_class
    likelihoods/chieft
    likelihoods/radio
+   likelihoods/pulsar_dipole
    likelihoods/nicer
    likelihoods/gw

@@ -1,0 +1,4 @@
+spectral_reparam = MultivariateGaussianPrior(parameter_names=["gamma_0_tilde", "gamma_1_tilde", "gamma_2_tilde", "gamma_3_tilde"],)
+beta_ST = UniformPrior(-25, 0, parameter_names=["beta_ST"])
+log10_abs_alpha0 = UniformPrior(-5.3, -2.5, parameter_names=["log10_abs_alpha0"])
+phi_c = Fixed(1, parameter_names=["phi_c"])

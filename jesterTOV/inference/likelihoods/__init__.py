@@ -6,6 +6,7 @@ from .nicer import NICERLikelihood, NICERKDELikelihood, MockMRLikelihood
 from .radio import RadioTimingLikelihood, MaxMassBoundsLikelihood
 from .chieft import ChiEFTLikelihood
 from .rex import REXLikelihood
+from .pulsar_dipole import PulsarDipoleLikelihood
 from .constraints import (
     ConstraintEOSLikelihood,
     ConstraintTOVLikelihood,
@@ -26,6 +27,7 @@ __all__ = [
     "MaxMassBoundsLikelihood",
     "ChiEFTLikelihood",
     "REXLikelihood",
+    "PulsarDipoleLikelihood",
     "ConstraintEOSLikelihood",
     "ConstraintTOVLikelihood",
     "ConstraintGammaLikelihood",

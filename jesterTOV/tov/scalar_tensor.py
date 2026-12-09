@@ -99,6 +99,16 @@ def _resolve_phi_inf_target(
     return phi_inf_target, jnp.asarray(1.0)
 
 
+def _effective_shooting_tol(
+    phi_inf_target: jax.Array, configured_tol: float
+) -> jax.Array:
+    """Use five percent of small positive target fields as the residual tolerance."""
+    small_target = (
+        jnp.isfinite(phi_inf_target) & (phi_inf_target > 0) & (phi_inf_target < 1e-4)
+    )
+    return jnp.where(small_target, 0.05 * phi_inf_target, configured_tol)
+
+
 def _tov_ode_iter(h, y, eos):
     # EOS quantities
     ps = eos["p"]
@@ -1226,7 +1236,9 @@ class ScalarTensorTOVSolver(TOVSolverBase):
     A worsening negative residual can trigger four additional probes once.
     Unresolved points use GPU-queued grid/bracket recovery, reusing a valid
     negative lower endpoint when an upward search encounters a failed trial.
-    The shooting residual tolerance is configurable (default 1e-5). After all stars are solved,
+    The shooting residual tolerance is configurable (default 1e-5). For a
+    target field below 1e-4, it is set to five percent of the target instead.
+    After all stars are solved,
     a family with a joint mass and central-field jump is scanned for the
     highest positive-slope root between 0.1 and 0.7. Points on a different
     sampled positive-slope section are replaced when that root converges.
@@ -1273,6 +1285,7 @@ class ScalarTensorTOVSolver(TOVSolverBase):
     ) -> TOVSolution:
         beta_ST = tov_params.get("beta_ST", 0.0)
         phi_inf_target, q_sign = _resolve_phi_inf_target(tov_params)
+        tol = _effective_shooting_tol(phi_inf_target, self.shooting_tol)
         phi0 = tov_params.get("phi_c", 1.0)
         max_iterations = 15
 
@@ -1298,7 +1311,7 @@ class ScalarTensorTOVSolver(TOVSolverBase):
             max_iterations=max_iterations,
             calculate_tidal=self.calculate_tidal,
             return_phi0=True,
-            tol=self.shooting_tol,
+            tol=tol,
         )
 
         extra = {
@@ -1339,7 +1352,9 @@ class ScalarTensorTOVSolver(TOVSolverBase):
             if self.calculate_tidal
             else _repair_multiroot_background
         )
-        return repair(flagged, eos_data, pcs, tov_params, solutions, self.shooting_tol)
+        target, _ = _resolve_phi_inf_target(tov_params)
+        tol = _effective_shooting_tol(target, self.shooting_tol)
+        return repair(flagged, eos_data, pcs, tov_params, solutions, tol)
 
     def _create_family_data(
         self,
