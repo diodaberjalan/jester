@@ -48,8 +48,8 @@ from jesterTOV.tov.scalar_tensor_utils import (
     build_exterior_basis_autodiff,
     coeff_solver,
     compute_tidal_deformabilities,
-    predict_phi0_last,
 )
+from .jax_surrogate_alpha import predict_phi0_last
 
 logger = get_logger("jester")
 
@@ -577,7 +577,7 @@ def _compute_star_initial_data(
     )
 
 
-def _predict_phi0_guess(pc, beta_ST, ns, ps):
+def _predict_phi0_guess(pc, beta_ST, ns, ps, phi_inf_target):
     ns_arr = ns
     log_ps_arr = jnp.log10(ps)
     sort_idx = jnp.argsort(ns_arr)
@@ -594,7 +594,10 @@ def _predict_phi0_guess(pc, beta_ST, ns, ps):
     )
     fixed_log_ps_nsat = jnp.interp(query_ns_grid, ns_arr_sorted, log_ps_arr_sorted)
     log_pc = jnp.log10(pc)
-    phi0_guess = predict_phi0_last(beta_ST, log_pc, fixed_log_ps_nsat)
+    # The variable-alpha network already accounts for the target field.
+    phi0_guess = predict_phi0_last(
+        beta_ST, log_pc, fixed_log_ps_nsat.astype(jnp.float64), phi_inf_target
+    ).astype(log_pc.dtype)
     is_valid = (phi0_guess > 0) & (phi0_guess < 1)
     return jnp.where(is_valid, phi0_guess, 0.5)
 
@@ -868,11 +871,8 @@ def _compiled_tov_solve_impl(
     forced_phi=None,
     tol=1e-5,
 ):
-    phi0_nn = (
-        _predict_phi0_guess(pc, beta_ST, ns, ps) if forced_phi is None else forced_phi
-    )
     phi0_guess = (
-        jnp.where(phi0_nn < 0.05, phi0_nn * (phi_inf_target / 1e-3), phi0_nn)
+        _predict_phi0_guess(pc, beta_ST, ns, ps, phi_inf_target)
         if forced_phi is None
         else forced_phi
     )
